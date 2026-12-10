@@ -2,7 +2,6 @@ package mage.cards.p;
 
 import mage.abilities.Ability;
 import mage.abilities.common.SimpleStaticAbility;
-import mage.abilities.effects.PreventionEffectData;
 import mage.abilities.effects.PreventionEffectImpl;
 import mage.abilities.keyword.EquipAbility;
 import mage.cards.CardImpl;
@@ -15,10 +14,11 @@ import mage.game.Game;
 import mage.game.events.GameEvent;
 import mage.game.permanent.Permanent;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
- * @author VibecodingQueens
+ * @author DarioBarrabinoDev
  */
 public final class PantherHabit extends CardImpl {
 
@@ -47,9 +47,8 @@ public final class PantherHabit extends CardImpl {
 class PantherHabitEffect extends PreventionEffectImpl {
 
     PantherHabitEffect() {
-        super(Duration.WhileOnBattlefield);
-        staticText = "if equipped creature would be dealt damage, prevent that damage "
-                + "and put that many +1/+1 counters on it";
+        super(Duration.WhileOnBattlefield, Integer.MAX_VALUE, false, false);
+        staticText = "if equipped creature would be dealt damage, prevent that damage and put that many +1/+1 counters on it";
     }
 
     private PantherHabitEffect(final PantherHabitEffect effect) {
@@ -63,23 +62,23 @@ class PantherHabitEffect extends PreventionEffectImpl {
 
     @Override
     public boolean applies(GameEvent event, Ability source, Game game) {
-        Permanent equipment = game.getPermanent(source.getSourceId());
-        return equipment != null
-                && equipment.getAttachedTo() != null
-                && equipment.getAttachedTo().equals(event.getTargetId());
+        // counters are put even if the damage can't be prevented, same as the Gatta and Luzzu ruling
+        return event.getTargetId().equals(getEquippedCreatureId(source, game));
     }
 
     @Override
     public boolean replaceEvent(GameEvent event, Ability source, Game game) {
-        PreventionEffectData preventionData = preventDamageAction(event, source, game);
-        Permanent equipment = game.getPermanent(source.getSourceId());
-        Permanent creature = equipment == null ? null : game.getPermanent(equipment.getAttachedTo());
-        if (creature != null && preventionData.getPreventedDamage() > 0) {
-            creature.addCounters(
-                    CounterType.P1P1.createInstance(preventionData.getPreventedDamage()),
-                    source.getControllerId(), source, game
-            );
-        }
-        return false;
+        Optional.ofNullable(getEquippedCreatureId(source, game))
+                .map(game::getPermanent)
+                .ifPresent(permanent -> permanent.addCounters(
+                        CounterType.P1P1.createInstance(event.getAmount()), source, game
+                ));
+        return super.replaceEvent(event, source, game);
+    }
+
+    private static UUID getEquippedCreatureId(Ability source, Game game) {
+        return Optional.ofNullable(source.getSourcePermanentIfItStillExists(game))
+                .map(Permanent::getAttachedTo)
+                .orElse(null);
     }
 }
