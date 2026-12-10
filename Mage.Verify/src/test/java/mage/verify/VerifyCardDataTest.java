@@ -1214,6 +1214,14 @@ public class VerifyCardDataTest {
                     // Wizards released this in lieu of SPM due to licensing issues. Almost mechannically identical, but with unique card names/art.
                     return;
                 }
+                if (jsonSet.code.equals("BCHR")) {
+                    // Skip for now, not a real draft set over Chronicles
+                    return;
+                }
+                if (jsonSet.code.equals("FBB") || jsonSet.code.equals("4BB")) {
+                    // non-english sets
+                    return;
+                }
                 // how-to fix: it's miss promo sets with boosters, so just add/generate it in most use cases
                 errorsList.add(String.format("Error: missing set implementation (important for draft format) - %s - %s - boosters: %s",
                         jsonSet.code,
@@ -3618,6 +3626,7 @@ public class VerifyCardDataTest {
         // mtga format can contain /// in the names, so check it too
         // see https://github.com/magefree/mage/pull/9855
         Assert.assertEquals("Dusk // Dawn", CardNameUtil.normalizeCardName("Dusk /// Dawn"));
+        Assert.assertEquals("Vox, Child of the Collective", CardNameUtil.normalizeCardName("Võx, Child of the Collective"));
 
         // check all converters
         Collection<String> errorsList = new ArrayList<>();
