@@ -109,6 +109,8 @@ public class FracturedPowerstoneTest extends CardTestPlayerBaseWithAIHelps {
         setDieRollResult(playerA, 3);
         setDieRollResult(playerA, 1);
         setChoice(playerA, "Chaos Roll");
+        // Both Brazen Dwarf and the plane trigger on the retained chaos roll.
+        setChoice(playerA, "Brazen Dwarf");
 
         setStrictChooseMode(true);
         setStopAt(1, PhaseStep.POSTCOMBAT_MAIN);
