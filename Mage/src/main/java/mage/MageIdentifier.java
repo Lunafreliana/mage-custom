@@ -98,8 +98,7 @@ public enum MageIdentifier {
     GwenomRemorselessAlternateCast,
     EyeOfDuskmantleAlternateCast,
     AlienSymbiosisAlternateCast,
-    InsideInformationAlternateCast,
-    EyeOfDuskmantleAlternateCast;
+    InsideInformationAlternateCast;
 
     /**
      * Additional text if there is need to differentiate two very similar effects
