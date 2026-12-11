@@ -9,6 +9,7 @@ import mage.abilities.*;
 import mage.abilities.common.*;
 import mage.abilities.condition.Condition;
 import mage.abilities.costs.Cost;
+import mage.abilities.costs.common.RemoveCounterCost;
 import mage.abilities.dynamicvalue.DynamicValue;
 import mage.abilities.dynamicvalue.common.ColorsOfManaSpentToCastCount;
 import mage.abilities.effects.Effect;
@@ -173,13 +174,13 @@ public class VerifyCardDataTest {
         skipListAddName(SKIP_LIST_TYPE, "UNH", "Old Fogey"); // uses summon word as a joke card
         skipListAddName(SKIP_LIST_TYPE, "UND", "Old Fogey");
         skipListAddName(SKIP_LIST_TYPE, "UST", "capital offense"); // uses "instant" instead "Instant" as a joke card
-
+        skipListAddName(SKIP_LIST_TYPE, "TRK", "Culber and Stamets, Star-Crossed"); // TODO: Remove once MTGJson resyncs (Oct 30, 2026)
         // subtype
         // skipListAddName(SKIP_LIST_SUBTYPE, set, cardName);
         skipListAddName(SKIP_LIST_SUBTYPE, "UGL", "Miss Demeanor"); // uses multiple types as a joke card: Lady, of, Proper, Etiquette
         skipListAddName(SKIP_LIST_SUBTYPE, "UGL", "Elvish Impersonators"); // subtype is "Elves" pun
         skipListAddName(SKIP_LIST_SUBTYPE, "UND", "Elvish Impersonators");
-        subtypesToIgnore.add("Book"); // temporary
+        skipListAddName(SKIP_LIST_SUBTYPE, "TRK", "Culber and Stamets, Star-Crossed"); // TODO: Remove once MTGJson resyncs (Oct 30, 2026)
 
         // number
         // skipListAddName(SKIP_LIST_NUMBER, set, cardName);
@@ -190,6 +191,7 @@ public class VerifyCardDataTest {
 
         // missing abilities
         // skipListAddName(SKIP_LIST_MISSING_ABILITIES, set, cardName);
+        skipListAddName(SKIP_LIST_MISSING_ABILITIES, "MH1", "Icehide Golem"); // reminder text only, no abilities
 
         // double rare cards
         // skipListAddName(SKIP_LIST_DOUBLE_RARE, set, cardName);
@@ -351,6 +353,7 @@ public class VerifyCardDataTest {
         }
         System.out.printf("verify cards done%n");
 
+        checkMeldSetsConsistency(allCards);
         checkWrongAbilitiesTextEnd();
 
         printMessages(outputMessages);
@@ -783,11 +786,10 @@ public class VerifyCardDataTest {
 
     @Test
     @Ignore
-    public void test_checkWrongFullArtAndRetro() {
+    public void test_checkWrongCardFrames() {
         Collection<String> errorsList = new ArrayList<>();
         Collection<ExpansionSet> xmageSets = Sets.getInstance().values();
 
-        // CHECK: wrong card numbers
         for (ExpansionSet set : xmageSets) {
             if (skipListHaveName(SKIP_LIST_WRONG_CARD_NUMBERS, set.getCode())) {
                 continue;
@@ -797,6 +799,18 @@ public class VerifyCardDataTest {
                 MtgJsonCard jsonCard = MtgJsonService.cardFromSet(set.getCode(), card.getName(), card.getCardNumber());
                 if (jsonCard == null) {
                     continue;
+                }
+
+                // CHECK: must use future frame setting
+                if ("future".equals(jsonCard.frameVersion) && !card.isFutureFrame()) {
+                    errorsList.add("Error: card must use future art setting: "
+                            + set.getCode() + " - " + set.getName() + " - " + card.getName() + " - " + card.getCardNumber());
+                }
+
+                // CHECK: must not use future frame setting
+                if (!"future".equals(jsonCard.frameVersion) && card.isFutureFrame()) {
+                    errorsList.add("Error: card must NOT use future art setting: "
+                            + set.getCode() + " - " + set.getName() + " - " + card.getName() + " - " + card.getCardNumber());
                 }
 
                 // CHECK: full art lands must use full art setting
@@ -838,7 +852,7 @@ public class VerifyCardDataTest {
 
         printMessages(errorsList);
         if (errorsList.size() > 0) {
-            Assert.fail("Found wrong cards data in sets, errors: " + errorsList.size());
+            Assert.fail("Found wrong card frames, errors: " + errorsList.size());
         }
     }
 
@@ -1020,7 +1034,9 @@ public class VerifyCardDataTest {
         ignoreBoosterSets.add("Zendikar Rising Expeditions"); // box toppers
         ignoreBoosterSets.add("March of the Machine: The Aftermath"); // epilogue boosters aren't for draft
         ignoreBoosterSets.add("Mystery Booster"); // temporary
+        ignoreBoosterSets.add("Mystery Booster Commander Edition"); // temporary - not enough info to collate and draft yet
         ignoreBoosterSets.add("The Zeta Set"); // Secret Lair adjacent, not draftable
+        ignoreBoosterSets.add("Reality Fracture"); // newly added set, pending MTGJson updates
     }
 
     @Test
@@ -1210,6 +1226,14 @@ public class VerifyCardDataTest {
                 if (jsonSet.code.equals("OM1")) {
                     // TODO: Determine how to model this set, if at all.
                     // Wizards released this in lieu of SPM due to licensing issues. Almost mechannically identical, but with unique card names/art.
+                    return;
+                }
+                if (jsonSet.code.equals("BCHR")) {
+                    // Skip for now, not a real draft set over Chronicles
+                    return;
+                }
+                if (jsonSet.code.equals("FBB") || jsonSet.code.equals("4BB")) {
+                    // non-english sets
                     return;
                 }
                 // how-to fix: it's miss promo sets with boosters, so just add/generate it in most use cases
@@ -1734,6 +1758,11 @@ public class VerifyCardDataTest {
                 if (plane.getPlaneType() == null) {
                     errorsList.add("Error: plane must have plane type: " + className + " from " + planeClass.getName());
                 }
+
+                // 5. must have frame style (GUI can't render an object without it)
+                if (plane.getFrameStyle() == null) {
+                    errorsList.add("Error: plane must have frame style: " + className + " from " + planeClass.getName());
+                }
             } catch (Throwable e) {
                 errorsList.add("Error: can't create plane with default constructor: " + className + " from " + planeClass.getName());
             }
@@ -1775,6 +1804,11 @@ public class VerifyCardDataTest {
             Dungeon dungeon;
             try {
                 dungeon = (Dungeon) createNewObject(dungeonClass);
+
+                // 4. must have frame style (GUI can't render an object without it)
+                if (dungeon.getFrameStyle() == null) {
+                    errorsList.add("Error: dungeon must have frame style: " + className + " from " + dungeonClass.getName());
+                }
             } catch (Throwable e) {
                 errorsList.add("Error: can't create dungeon with default constructor: " + className + " from " + dungeonClass.getName());
             }
@@ -1831,6 +1865,11 @@ public class VerifyCardDataTest {
                 } catch (Throwable e) {
                     e.printStackTrace();
                     errorsList.add("Error: can't setup emblem's image data - make sure tokens-database.txt has it: " + className + " from " + emblemClass.getName());
+                }
+
+                // 5. must have frame style (GUI can't render an object without it)
+                if (emblem.getFrameStyle() == null) {
+                    errorsList.add("Error: emblem must have frame style: " + className + " from " + emblemClass.getName());
                 }
             } catch (Throwable e) {
                 e.printStackTrace();
@@ -1938,6 +1977,7 @@ public class VerifyCardDataTest {
             checkTypes(card, ref);
             checkColors(card, ref);
             checkRarityAndBasicLands(card, ref);
+            checkMeldCard(card, ref);
             checkMissingAbilities(card, ref);
             checkWrongSymbolsInRules(card);
             if (CHECK_FILTER_FIELDS) {
@@ -2400,6 +2440,108 @@ public class VerifyCardDataTest {
                 : card.getRules();
     }
 
+    private void checkMeldCard(Card card, MtgJsonCard ref) {
+        if ("meld".equals(ref.layout)) {
+
+            // check back side
+            if ("b".equals(ref.side)) {
+                if (!(card instanceof MeldCard)) {
+                    fail(card, "meld", "melded back card must extend MeldCard");
+                }
+                if (!card.isNightCard()) {
+                    fail(card, "meld", "melded back card must be nightCard = true");
+                }
+                return;
+            }
+
+            // check front side
+            if (card instanceof MeldCard) {
+                fail(card, "meld", "meld front half must not extend MeldCard");
+            }
+            if (card.getMeldsToClazz() == null) {
+                fail(card, "meld", "meld front half is missing meldsToClazz");
+                return;
+            }
+
+            // check settings
+            MeldCard meldToCard = card.getMeldsToCard();
+            if (meldToCard == null) {
+                fail(card, "meld", "meld front half failed to init meldsToCard for " + card.getMeldsToClazz().getSimpleName());
+                return;
+            }
+            if (!card.getMeldsToClazz().equals(meldToCard.getClass())) {
+                fail(card, "meld", "meldsToCard class mismatch: " + meldToCard.getClass().getSimpleName()
+                        + " != " + card.getMeldsToClazz().getSimpleName());
+            }
+            String fullName = ref.getNameAsASCII();
+            if (fullName != null && fullName.contains(" // ")) {
+                String expectedMeldedName = fullName.substring(fullName.indexOf(" // ") + 4);
+                if (!expectedMeldedName.equals(meldToCard.getName())) {
+                    fail(card, "meld", "wrong meldsToClazz: got " + meldToCard.getName()
+                            + ", expected " + expectedMeldedName);
+                }
+            }
+            return;
+        }
+
+        // check wrong usage
+        if (card instanceof MeldCard) {
+            fail(card, "meld", "non-meld card must not extend MeldCard");
+        }
+        if (card.getMeldsToClazz() != null) {
+            fail(card, "meld", "non-meld card must not set meldsToClazz: " + card.getMeldsToClazz().getSimpleName());
+        }
+    }
+
+    private void checkMeldSetsConsistency(List<Card> allCards) {
+        // make sure set contains all cards and parts
+        Map<String, List<Card>> meldCardsBySet = new LinkedHashMap<>();
+        for (Card card : allCards) {
+            if (card instanceof MeldCard || card.getMeldsToClazz() != null) {
+                meldCardsBySet.computeIfAbsent(card.getExpansionSetCode(), k -> new ArrayList<>()).add(card);
+            }
+        }
+
+        for (List<Card> setCards : meldCardsBySet.values()) {
+            for (Card card : setCards) {
+                if (card.getMeldsToClazz() != null) {
+                    boolean hasMeldedCardInSet = setCards.stream()
+                            .anyMatch(other -> other.getClass().equals(card.getMeldsToClazz()));
+                    if (!hasMeldedCardInSet) {
+                        fail(card, "meld", "meldsToClazz " + card.getMeldsToClazz().getSimpleName() + " is not registered in the same set");
+                    }
+
+                    List<Card> partners = setCards.stream()
+                            .filter(other -> other != card && card.meldsWith(other))
+                            .collect(Collectors.toList());
+                    if (partners.isEmpty()) {
+                        fail(card, "meld", "no meld partner found in the same set (check meldsWithClazz)");
+                    }
+                    for (Card partner : partners) {
+                        if (!partner.meldsWith(card)) {
+                            fail(card, "meld", "asymmetric meldsWithClazz with " + partner.getName());
+                        }
+                        if (!Objects.equals(partner.getMeldsToClazz(), card.getMeldsToClazz())) {
+                            fail(card, "meld", "meldsToClazz mismatch with partner " + partner.getName()
+                                    + ": " + card.getMeldsToClazz().getSimpleName()
+                                    + " != " + (partner.getMeldsToClazz() == null ? "null" : partner.getMeldsToClazz().getSimpleName()));
+                        }
+                    }
+                } else if (card instanceof MeldCard) {
+                    long frontHalfClasses = setCards.stream()
+                            .filter(other -> card.getClass().equals(other.getMeldsToClazz()))
+                            .map(Object::getClass)
+                            .distinct()
+                            .count();
+                    if (frontHalfClasses != 2) {
+                        fail(card, "meld", "expected 2 front-half card classes melding into " + card.getName()
+                                + " in the same set, found " + frontHalfClasses);
+                    }
+                }
+            }
+        }
+    }
+
     private void checkMissingAbilities(Card card, MtgJsonCard ref) {
         if (skipListHaveName(SKIP_LIST_MISSING_ABILITIES, card.getExpansionSetCode(), card.getName())) {
             return;
@@ -2672,6 +2814,36 @@ public class VerifyCardDataTest {
                 fail(card, "abilities", "wrong target tags: miss tag in one of the targets, current list: " + tags);
             }
         });
+
+        // special check: remove counters cost max targets should be min 1, max equal to number of counters to remove
+        // https://github.com/magefree/mage/pull/16089
+        card.getAbilities().stream().forEach(ability -> {
+            ability.getCosts().stream().filter(RemoveCounterCost.class::isInstance).map(RemoveCounterCost.class::cast).forEach(cost -> {
+                cost.getTargets().stream().forEach(target -> {
+                    if (target.getMinNumberOfTargets() != 1) {
+                        fail(card, "abilities", "RemoveCounterCost min targets should be 1");
+                    }
+                    if (target.getMaxNumberOfTargets() != cost.getCountersToRemove()) {
+                        fail(card, "abilities", "RemoveCounterCost max targets should be equal to number of counters to remove");
+                    }
+                });
+            });
+        });
+
+        // special check: effects must not implement MageSingleton (reason: it's uses target pointer and other data modifications)
+        card.getAbilities().stream()
+                .flatMap(ability -> Stream.concat(Stream.of(ability), ability.getSubAbilities().stream()))
+                .flatMap(ability -> ability.getModes().values().stream())
+                .flatMap(mode -> mode.getEffects().stream())
+                .filter(MageSingleton.class::isInstance)
+                .forEach(effect -> fail(card, "abilities", "Effect must not implement MageSingleton: " + effect.getClass().getSimpleName()));
+
+        // special check: MageSingleton abilities must be StaticAbility to make sure no modifications between game states
+        card.getAbilities().stream()
+                .flatMap(ability -> Stream.concat(Stream.of(ability), ability.getSubAbilities().stream()))
+                .filter(MageSingleton.class::isInstance)
+                .filter(ability -> !(ability instanceof StaticAbility))
+                .forEach(ability -> fail(card, "abilities", "MageSingleton ability must extend StaticAbility: " + ability.getClass().getSimpleName()));
 
         // spells have only 1 ability
         if (card.isInstantOrSorcery()) {
@@ -3036,6 +3208,31 @@ public class VerifyCardDataTest {
         // planeswalker fix [-7]: xxx
         refText = refText.replaceAll("\\[([\\−\\+]?\\d*)\\]\\: ", "$1: ").replaceAll("\\[\\−X\\]\\: ", "-X: ");
 
+        // station fix
+        // mtgjson:
+        // - keeps the level in the first ability line and the P/T in the card's fields.
+        // - "STATION 12+\n0/8\nFlying"
+        // xmage:
+        // - shows each station level as a separate line, the P/T of a creature level as a line too
+        // - "12+ | Flying" with P/T 0/8 and "It's an artifact creature at 12+."
+        if (card.getAbilities().containsClass(StationAbility.class)) {
+            refText = refText.replaceAll("(?m)^(\\d+)\\+ \\| ", "STATION $1+\n");
+            Matcher creatureLevel = Pattern.compile("It's an artifact creature at (\\d+)\\+").matcher(refText);
+            if (creatureLevel.find() && ref.power != null && ref.toughness != null) {
+                String levelLine = "STATION " + creatureLevel.group(1) + "+\n";
+                refText = refText.replace(levelLine, levelLine + ref.power + "/" + ref.toughness + "\n");
+            } else if (ref.power != null && ref.toughness != null) {
+                // printed without reminder text: the P/T box belongs to the only station symbol
+                Matcher levels = Pattern.compile("(?m)^STATION \\d+\\+\n").matcher(refText);
+                if (levels.find()) {
+                    String levelLine = levels.group();
+                    if (!levels.find()) {
+                        refText = refText.replace(levelLine, levelLine + ref.power + "/" + ref.toughness + "\n");
+                    }
+                }
+            }
+        }
+
         // evergreen keyword fix
         for (String s : refText.replaceAll(" \\(.+?\\)", "").split("[\\$\\\n]")) {
             if (Arrays
@@ -3062,6 +3259,9 @@ public class VerifyCardDataTest {
 
         // remove unnecessary reminder text
         refText = refText.replaceAll("^\\(.+(can be paid with|ransforms from|represents).+\\)\n", "");
+
+        // vengeance fix: mtgjson keeps the reminder text of a vengeance spell as a separate line
+        refText = refText.replaceAll("^\\(Cast only from your graveyard\\. Then exile it\\.\\)\n", "");
 
         // mana ability fix
         // Current implementation makes one Activated Ability per kind of color.
@@ -3101,6 +3301,24 @@ public class VerifyCardDataTest {
             for (int i = 0; i < refRules.length; i++) {
                 refRules[i] = "Omen " +
                         ref.types.get(0) + " - " +
+                        ref.faceName + ' ' +
+                        ref.manaCost + " - " +
+                        refRules[i];
+            }
+        }
+        if (ref.subtypes.contains("Vengeance")) {
+            for (int i = 0; i < refRules.length; i++) {
+                refRules[i] = "Vengeance " +
+                        ref.types.get(0) + " - " +
+                        ref.faceName + ' ' +
+                        ref.manaCost + " - " +
+                        refRules[i];
+            }
+        }
+        if (card instanceof PrepareSpellCard) {
+            // prepare spells aren't a subtype in mtgjson, so detect by our own card class instead
+            for (int i = 0; i < refRules.length; i++) {
+                refRules[i] = ref.types.get(0) + " - " +
                         ref.faceName + ' ' +
                         ref.manaCost + " - " +
                         refRules[i];
@@ -3470,19 +3688,17 @@ public class VerifyCardDataTest {
 
     @Test
     public void test_checkCardRatingConsistency() {
-        // all cards with same name must have same rating (see RateCard.rateCard)
+        // all cards with same name in same set must have same rating (see RateCard.rateCard)
         // cards rating must be consistency (same) for card sorting
+        // warning, draft rating is a card place among the cards of one set, so diff sets can have diff ratings
         List<Card> cardsList = new ArrayList<>(CardScanner.getAllCards());
         Map<String, Integer> cardRates = new HashMap<>();
         for (Card card : cardsList) {
             int curRate = RateCard.rateCard(card, Collections.emptyList(), false);
-            int prevRate = cardRates.getOrDefault(card.getName(), 0);
-            if (prevRate == 0) {
-                cardRates.putIfAbsent(card.getName(), curRate);
-            } else {
-                if (curRate != prevRate) {
-                    Assert.fail("Card with same name have different ratings: " + card.getName());
-                }
+            String key = card.getExpansionSetCode() + " - " + card.getName();
+            Integer prevRate = cardRates.putIfAbsent(key, curRate);
+            if (prevRate != null && curRate != prevRate) {
+                Assert.fail("Card with same name in same set have different ratings: " + key);
             }
         }
     }
@@ -3592,6 +3808,7 @@ public class VerifyCardDataTest {
         // mtga format can contain /// in the names, so check it too
         // see https://github.com/magefree/mage/pull/9855
         Assert.assertEquals("Dusk // Dawn", CardNameUtil.normalizeCardName("Dusk /// Dawn"));
+        Assert.assertEquals("Vox, Child of the Collective", CardNameUtil.normalizeCardName("Võx, Child of the Collective"));
 
         // check all converters
         Collection<String> errorsList = new ArrayList<>();
