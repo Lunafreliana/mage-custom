@@ -13,6 +13,7 @@ import mage.cards.CardSetInfo;
 import mage.constants.CardType;
 import mage.constants.Duration;
 import mage.constants.Outcome;
+import mage.constants.SubType;
 import mage.constants.Zone;
 import mage.game.ExileZone;
 import mage.game.Game;
@@ -39,6 +40,7 @@ public final class RiverSongsDiary extends CardImpl {
 
     public RiverSongsDiary(UUID ownerId, CardSetInfo setInfo) {
         super(ownerId, setInfo, new CardType[]{CardType.ARTIFACT}, "{3}");
+        this.subtype.add(SubType.BOOK);
 
         // Imprint -- Whenever a player casts an instant or sorcery spell from their hand,
         // exile it instead of putting it into a graveyard as it resolves.

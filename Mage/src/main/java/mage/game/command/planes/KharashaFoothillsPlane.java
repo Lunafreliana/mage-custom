@@ -23,6 +23,7 @@ import mage.target.common.TargetSacrifice;
 import mage.target.targetpointer.FixedTargets;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -128,7 +129,7 @@ class KharashaFoothillsTokenEffect extends OneShotEffect {
                 continue;
             }
             CreateTokenCopyTargetEffect effect = new CreateTokenCopyTargetEffect(
-                    controller.getId(), null, false, 1, true, true, playerId
+                    controller.getId(), null, false, 1, true, true, Collections.singleton(playerId)
             );
             effect.setSavedPermanent(attacker);
             if (effect.apply(game, source)) {
