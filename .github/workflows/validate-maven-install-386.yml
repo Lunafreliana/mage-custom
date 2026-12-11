@@ -1,0 +1,132 @@
+name: Validate XMage packaging for PR 386
+
+on:
+  push:
+    branches: [codex/validate-maven-install-386]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-maven-install-386
+  cancel-in-progress: false
+
+jobs:
+  package:
+    # Keep the existing Windows-specific publish commands, but run them on a
+    # GitHub-hosted Windows runner.
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: maven
+
+      - name: Setup Maven 3.9.16
+        shell: powershell
+        run: |
+          $version = '3.9.16'
+          $mavenRoot = Join-Path $env:RUNNER_TOOL_CACHE "apache-maven\$version"
+          $mavenHome = Join-Path $mavenRoot "apache-maven-$version"
+          $mvnCmd = Join-Path $mavenHome 'bin\mvn.cmd'
+
+          if (-not (Test-Path $mvnCmd)) {
+            New-Item -ItemType Directory -Force -Path $mavenRoot | Out-Null
+            $zip = Join-Path $env:RUNNER_TEMP "apache-maven-$version-bin.zip"
+            $url = "https://dlcdn.apache.org/maven/maven-3/$version/binaries/apache-maven-$version-bin.zip"
+
+            Write-Host "Downloading Apache Maven $version..."
+            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+            $checksumText = (Invoke-WebRequest -UseBasicParsing -Uri "$url.sha512").Content
+            $expected = [regex]::Match($checksumText, '[A-Fa-f0-9]{128}').Value.ToLowerInvariant()
+            $actual = (Get-FileHash -Path $zip -Algorithm SHA512).Hash.ToLowerInvariant()
+            if (-not $expected -or $actual -ne $expected) {
+              throw 'Apache Maven SHA-512 verification failed.'
+            }
+
+            Expand-Archive -Path $zip -DestinationPath $mavenRoot -Force
+            Remove-Item $zip -Force
+          }
+
+          "MAVEN_HOME=$mavenHome" >> $env:GITHUB_ENV
+          (Join-Path $mavenHome 'bin') >> $env:GITHUB_PATH
+
+      - name: Show Java and Maven versions
+        shell: cmd
+        run: |
+          java -version
+          mvn -version
+
+      - name: Build XMage
+        shell: cmd
+        run: mvn -B clean install "-DskipTests"
+
+      - name: Build client package
+        working-directory: Mage.Client
+        shell: cmd
+        run: mvn -B package assembly:single "-DskipTests"
+
+      - name: Force custom server configuration
+        shell: powershell
+        run: |
+          $path = Join-Path $env:GITHUB_WORKSPACE 'Mage.Server\release\config\config.xml'
+
+          $doc = New-Object System.Xml.XmlDocument
+          $doc.PreserveWhitespace = $true
+          $doc.Load($path)
+
+          $server = $doc.SelectSingleNode('/config/server')
+          if ($null -eq $server) {
+            throw 'Could not find /config/server in config.xml'
+          }
+
+          $server.SetAttribute('serverAddress', 'megerk.de')
+          $server.SetAttribute('port', '17171')
+          $server.SetAttribute('secondaryBindPort', '17172')
+
+          $settings = New-Object System.Xml.XmlWriterSettings
+          $settings.Encoding = New-Object System.Text.UTF8Encoding($false)
+          $settings.Indent = $false
+
+          $writer = [System.Xml.XmlWriter]::Create($path, $settings)
+          try {
+            $doc.Save($writer)
+          } finally {
+            $writer.Dispose()
+          }
+
+          Write-Host 'Forced server config values:'
+          Write-Host "  serverAddress=$($server.GetAttribute('serverAddress'))"
+          Write-Host "  port=$($server.GetAttribute('port'))"
+          Write-Host "  secondaryBindPort=$($server.GetAttribute('secondaryBindPort'))"
+
+      - name: Build server package
+        working-directory: Mage.Server
+        shell: cmd
+        run: mvn -B package assembly:single "-DskipTests"
+
+      - name: Create mage-bundle.zip
+        shell: powershell
+        run: |
+          $bundleTemp = Join-Path $env:GITHUB_WORKSPACE 'bundle-temp'
+          $bundleZip = Join-Path $env:GITHUB_WORKSPACE 'mage-bundle.zip'
+          Remove-Item $bundleTemp -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item $bundleZip -Force -ErrorAction SilentlyContinue
+
+          $clientDir = Join-Path $bundleTemp 'mage-client'
+          $serverDir = Join-Path $bundleTemp 'mage-server'
+          New-Item -ItemType Directory -Force -Path $clientDir, $serverDir | Out-Null
+
+          Expand-Archive -Path (Join-Path $env:GITHUB_WORKSPACE 'Mage.Client\target\mage-client.zip') -DestinationPath $clientDir -Force
+          Expand-Archive -Path (Join-Path $env:GITHUB_WORKSPACE 'Mage.Server\target\mage-server.zip') -DestinationPath $serverDir -Force
+          Compress-Archive -Path (Join-Path $bundleTemp '*') -DestinationPath $bundleZip -CompressionLevel Optimal
+          Get-Item $bundleZip | Format-List Name, Length, LastWriteTime
