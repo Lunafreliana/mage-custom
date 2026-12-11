@@ -2,11 +2,11 @@ package mage.cards.s;
 
 import mage.MageInt;
 import mage.abilities.Ability;
-import mage.abilities.common.AttacksAllTriggeredAbility;
+import mage.abilities.TriggeredAbilityImpl;
 import mage.abilities.common.AttacksTriggeredAbility;
+import mage.abilities.dynamicvalue.DynamicValue;
 import mage.abilities.dynamicvalue.common.SourcePermanentPowerValue;
 import mage.abilities.dynamicvalue.common.StaticValue;
-import mage.abilities.effects.Effect;
 import mage.abilities.effects.common.DamageTargetEffect;
 import mage.abilities.effects.common.continuous.BoostTargetEffect;
 import mage.abilities.effects.common.continuous.GainAbilityTargetEffect;
@@ -15,31 +15,28 @@ import mage.cards.CardImpl;
 import mage.cards.CardSetInfo;
 import mage.constants.CardType;
 import mage.constants.Duration;
-import mage.constants.SetTargetPointer;
 import mage.constants.SubType;
 import mage.constants.SuperType;
-import mage.filter.FilterPermanent;
+import mage.constants.Zone;
 import mage.filter.common.FilterAttackingCreature;
-import mage.filter.common.FilterCreaturePermanent;
-import mage.filter.predicate.mageobject.AbilityPredicate;
 import mage.filter.predicate.mageobject.AnotherPredicate;
 import mage.game.Game;
 import mage.game.events.GameEvent;
+import mage.game.permanent.Permanent;
 import mage.target.TargetPermanent;
+import mage.target.targetpointer.FixedTarget;
 
 import java.util.UUID;
 
 /**
- * @author VibecodingQueens
+ * @author DarioBarrabinoDev
  */
 public final class StormQueenOfWakanda extends CardImpl {
 
-    private static final FilterPermanent filter = new FilterAttackingCreature("another target attacking creature");
-    private static final FilterCreaturePermanent flyingFilter = new FilterCreaturePermanent("creature with flying");
+    private static final FilterAttackingCreature filter = new FilterAttackingCreature("another target attacking creature");
 
     static {
         filter.add(AnotherPredicate.instance);
-        flyingFilter.add(new AbilityPredicate(FlyingAbility.class));
     }
 
     public StormQueenOfWakanda(UUID ownerId, CardSetInfo setInfo) {
@@ -56,22 +53,15 @@ public final class StormQueenOfWakanda extends CardImpl {
         this.addAbility(FlyingAbility.getInstance());
 
         // Whenever Storm attacks, until end of turn, another target attacking creature gains flying and gets +X/+0, where X is Storm's power.
-        Ability ability = new AttacksTriggeredAbility(
-                new GainAbilityTargetEffect(FlyingAbility.getInstance(), Duration.EndOfTurn)
-                        .setText("until end of turn, another target attacking creature gains flying")
-        );
-        ability.addEffect(new BoostTargetEffect(
-                SourcePermanentPowerValue.NOT_NEGATIVE, StaticValue.get(0), Duration.EndOfTurn
-        ).setText("and gets +X/+0, where X is {this}'s power"));
+        Ability ability = new AttacksTriggeredAbility(new GainAbilityTargetEffect(FlyingAbility.getInstance(), Duration.EndOfTurn)
+                .setText("until end of turn, another target attacking creature gains flying"));
+        ability.addEffect(new BoostTargetEffect(SourcePermanentPowerValue.NOT_NEGATIVE, StaticValue.get(0), Duration.EndOfTurn)
+                .setText("and gets +X/+0, where X is {this}'s power"));
         ability.addTarget(new TargetPermanent(filter));
         this.addAbility(ability);
 
         // Whenever a creature with flying attacks you, Storm deals damage equal to her power to that creature.
-        this.addAbility(new StormQueenOfWakandaTriggeredAbility(
-                new DamageTargetEffect(SourcePermanentPowerValue.NOT_NEGATIVE)
-                        .withTargetDescription("that creature"),
-                flyingFilter
-        ));
+        this.addAbility(new StormQueenOfWakandaTriggeredAbility());
     }
 
     private StormQueenOfWakanda(final StormQueenOfWakanda card) {
@@ -84,10 +74,13 @@ public final class StormQueenOfWakanda extends CardImpl {
     }
 }
 
-class StormQueenOfWakandaTriggeredAbility extends AttacksAllTriggeredAbility {
+class StormQueenOfWakandaTriggeredAbility extends TriggeredAbilityImpl {
 
-    StormQueenOfWakandaTriggeredAbility(Effect effect, FilterCreaturePermanent filter) {
-        super(effect, false, filter, SetTargetPointer.PERMANENT, false);
+    private static final DynamicValue xValue = SourcePermanentPowerValue.NOT_NEGATIVE;
+
+    StormQueenOfWakandaTriggeredAbility() {
+        super(Zone.BATTLEFIELD, new DamageTargetEffect(xValue)
+                .setText("{this} deals damage equal to her power to that creature"));
         setTriggerPhrase("Whenever a creature with flying attacks you, ");
     }
 
@@ -96,12 +89,25 @@ class StormQueenOfWakandaTriggeredAbility extends AttacksAllTriggeredAbility {
     }
 
     @Override
-    public boolean checkTrigger(GameEvent event, Game game) {
-        return event.getTargetId().equals(getControllerId()) && super.checkTrigger(event, game);
+    public StormQueenOfWakandaTriggeredAbility copy() {
+        return new StormQueenOfWakandaTriggeredAbility(this);
     }
 
     @Override
-    public StormQueenOfWakandaTriggeredAbility copy() {
-        return new StormQueenOfWakandaTriggeredAbility(this);
+    public boolean checkEventType(GameEvent event, Game game) {
+        return event.getType() == GameEvent.EventType.ATTACKER_DECLARED;
+    }
+
+    @Override
+    public boolean checkTrigger(GameEvent event, Game game) {
+        if (!isControlledBy(event.getTargetId())) {
+            return false;
+        }
+        Permanent attacker = game.getPermanent(event.getSourceId());
+        if (attacker == null || !attacker.hasAbility(FlyingAbility.getInstance(), game)) {
+            return false;
+        }
+        getEffects().setTargetPointer(new FixedTarget(attacker, game));
+        return true;
     }
 }

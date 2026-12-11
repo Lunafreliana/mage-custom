@@ -1,7 +1,6 @@
 package org.mage.test.serverside;
 
 import mage.abilities.SpecialAction;
-import mage.abilities.costs.mana.GenericManaCost;
 import mage.abilities.keyword.ConvokeAbility;
 import mage.abilities.special.RollPlanarDieSpecialAction;
 import mage.cards.Card;
@@ -9,6 +8,7 @@ import mage.constants.PhaseStep;
 import mage.constants.Planes;
 import mage.constants.Zone;
 import mage.game.Game;
+import mage.game.stack.Spell;
 import mage.players.Player;
 import mage.view.GameView;
 import org.junit.Assert;
@@ -110,7 +110,10 @@ public class SpecialActionViewTest extends CardTestPlayerBase {
                     .filter(card -> card.getName().equals("Conclave Tribunal"))
                     .findFirst().orElse(null);
             Assert.assertNotNull(info, spell);
-            new ConvokeAbility().addSpecialAction(spell.getSpellAbility(), paymentGame, new GenericManaCost(1));
+            Assert.assertTrue(info, spell.cast(paymentGame, Zone.HAND, spell.getSpellAbility().copy(), payingPlayer.getId()));
+            Spell pendingSpell = paymentGame.getStack().getSpell(spell.getId());
+            Assert.assertNotNull(info, pendingSpell);
+            new ConvokeAbility().addSpecialAction(pendingSpell.getSpellAbility(), paymentGame);
             payingPlayer.setPayManaMode(true);
 
             Map<UUID, SpecialAction> choices = paymentGame.getState().getSpecialActions()

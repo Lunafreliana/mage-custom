@@ -121,19 +121,6 @@ class MultiversalHighCouncilTarget extends TargetCardInYourGraveyard {
     }
 
     @Override
-    public boolean canTarget(UUID id, Ability source, Game game) {
-        if (!super.canTarget(id, source, game)) {
-            return false;
-        }
-        Card candidate = game.getCard(id);
-        CardUniverse universe = CardUniverse.from(candidate);
-        return targets.keySet().stream()
-                .filter(targetId -> !targetId.equals(id))
-                .map(game::getCard)
-                .noneMatch(card -> CardUniverse.from(card) == universe);
-    }
-
-    @Override
     public boolean canTarget(UUID playerId, UUID id, Ability source, Game game) {
         if (!super.canTarget(playerId, id, source, game)) {
             return false;

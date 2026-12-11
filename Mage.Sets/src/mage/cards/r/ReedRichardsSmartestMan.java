@@ -3,25 +3,27 @@ package mage.cards.r;
 import mage.MageInt;
 import mage.abilities.Ability;
 import mage.abilities.common.SimpleStaticAbility;
+import mage.abilities.effects.ReplacementEffectImpl;
 import mage.abilities.effects.common.continuous.MaximumHandSizeControllerEffect;
-import mage.abilities.effects.common.replacement.DrawExceptFirstDrawReplacementEffect;
 import mage.abilities.keyword.ReachAbility;
 import mage.cards.CardImpl;
 import mage.cards.CardSetInfo;
 import mage.constants.CardType;
 import mage.constants.Duration;
+import mage.constants.Outcome;
+import mage.constants.PhaseStep;
 import mage.constants.SubType;
 import mage.constants.SuperType;
-import mage.constants.WatcherScope;
 import mage.game.Game;
 import mage.game.events.GameEvent;
-import mage.watchers.Watcher;
+import mage.players.Player;
 import mage.watchers.common.CardsDrawnDuringDrawStepWatcher;
+import mage.watchers.common.CardsDrawnThisTurnWatcher;
 
 import java.util.UUID;
 
 /**
- * @author VibecodingQueens
+ * @author DarioBarrabinoDev
  */
 public final class ReedRichardsSmartestMan extends CardImpl {
 
@@ -45,9 +47,8 @@ public final class ReedRichardsSmartestMan extends CardImpl {
         )));
 
         // The first time you would draw a card each turn except the first card you draw during each of your draw steps, you draw four cards instead.
-        Ability ability = new SimpleStaticAbility(new ReedRichardsSmartestManReplacementEffect());
-        ability.addWatcher(new CardsDrawnDuringDrawStepWatcher());
-        this.addAbility(ability, new ReedRichardsSmartestManWatcher());
+        this.addAbility(new SimpleStaticAbility(new ReedRichardsSmartestManReplacementEffect()),
+                new CardsDrawnDuringDrawStepWatcher());
     }
 
     private ReedRichardsSmartestMan(final ReedRichardsSmartestMan card) {
@@ -60,12 +61,12 @@ public final class ReedRichardsSmartestMan extends CardImpl {
     }
 }
 
-class ReedRichardsSmartestManReplacementEffect extends DrawExceptFirstDrawReplacementEffect {
+class ReedRichardsSmartestManReplacementEffect extends ReplacementEffectImpl {
 
     ReedRichardsSmartestManReplacementEffect() {
-        super(4);
-        staticText = "The first time you would draw a card each turn except the first card you draw "
-                + "during each of your draw steps, you draw four cards instead";
+        super(Duration.WhileOnBattlefield, Outcome.Neutral);
+        staticText = "The first time you would draw a card each turn except the first card " +
+                "you draw during each of your draw steps, you draw four cards instead";
     }
 
     private ReedRichardsSmartestManReplacementEffect(final ReedRichardsSmartestManReplacementEffect effect) {
@@ -78,51 +79,38 @@ class ReedRichardsSmartestManReplacementEffect extends DrawExceptFirstDrawReplac
     }
 
     @Override
-    public boolean applies(GameEvent event, Ability source, Game game) {
-        ReedRichardsSmartestManWatcher watcher = game.getState().getWatcher(
-                ReedRichardsSmartestManWatcher.class, source.getSourceId()
-        );
-        return watcher != null && !watcher.isUsed() && super.applies(event, source, game);
-    }
-
-    @Override
     public boolean replaceEvent(GameEvent event, Ability source, Game game) {
-        ReedRichardsSmartestManWatcher watcher = game.getState().getWatcher(
-                ReedRichardsSmartestManWatcher.class, source.getSourceId()
-        );
-        if (watcher != null) {
-            // Mark this before drawing so the replacement draws cannot make this
-            // effect available again through nested replacement events.
-            watcher.setUsed();
+        Player controller = game.getPlayer(source.getControllerId());
+        if (controller != null) {
+            controller.drawCards(4, source, game, event);
         }
-        return super.replaceEvent(event, source, game);
-    }
-}
-
-class ReedRichardsSmartestManWatcher extends Watcher {
-
-    private boolean used;
-
-    ReedRichardsSmartestManWatcher() {
-        super(WatcherScope.CARD);
+        return true;
     }
 
     @Override
-    public void watch(GameEvent event, Game game) {
-        // Usage is set by the replacement effect before it creates new draw events.
-    }
-
-    boolean isUsed() {
-        return used;
-    }
-
-    void setUsed() {
-        used = true;
+    public boolean checksEventType(GameEvent event, Game game) {
+        return event.getType() == GameEvent.EventType.DRAW_CARD;
     }
 
     @Override
-    public void reset() {
-        super.reset();
-        used = false;
+    public boolean applies(GameEvent event, Ability source, Game game) {
+        if (!event.getPlayerId().equals(source.getControllerId())) {
+            return false;
+        }
+        CardsDrawnDuringDrawStepWatcher drawStepWatcher = game.getState().getWatcher(CardsDrawnDuringDrawStepWatcher.class);
+        CardsDrawnThisTurnWatcher turnWatcher = game.getState().getWatcher(CardsDrawnThisTurnWatcher.class);
+        if (drawStepWatcher == null || turnWatcher == null) {
+            return false;
+        }
+        int drawnInDrawStep = drawStepWatcher.getAmountCardsDrawn(event.getPlayerId());
+        // the first card drawn in the controller's own draw step is excepted, so it's never replaced
+        if (game.isActivePlayer(event.getPlayerId())
+                && game.getPhase().getStep().getType() == PhaseStep.DRAW
+                && drawnInDrawStep == 0) {
+            return false;
+        }
+        // that excepted card doesn't use up the once per turn application either
+        int exceptedDraw = drawnInDrawStep > 0 ? 1 : 0;
+        return turnWatcher.getCardsDrawnThisTurn(event.getPlayerId()) == exceptedDraw;
     }
 }

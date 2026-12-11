@@ -50,8 +50,8 @@ public abstract class CardImpl extends MageObjectImpl implements Card {
     protected SpellAbility spellAbility;
     protected boolean flipCard;
     protected String flipCardName;
+    protected List<CardType> flipCardTypes = new ArrayList<>();
     protected boolean morphCard;
-    protected List<UUID> attachments = new ArrayList<>();
     protected boolean extraDeckCard = false;
 
     protected CardImpl(UUID ownerId, CardSetInfo setInfo, CardType[] cardTypes, String costs) {
@@ -137,10 +137,9 @@ public abstract class CardImpl extends MageObjectImpl implements Card {
         spellAbility = null; // will be set on first getSpellAbility call if card has one
         flipCard = card.flipCard;
         flipCardName = card.flipCardName;
+        this.flipCardTypes.addAll(card.flipCardTypes);
         morphCard = card.morphCard;
         extraDeckCard = card.extraDeckCard;
-
-        this.attachments.addAll(card.attachments);
     }
 
     @Override
@@ -372,7 +371,7 @@ public abstract class CardImpl extends MageObjectImpl implements Card {
     @Override
     public SpellAbility getSpellAbility() {
         if (spellAbility == null) {
-            for (Ability ability : abilities.getActivatedAbilities(Zone.HAND)) {
+            for (Ability ability : abilities) {
                 if (ability instanceof SpellAbility
                         && ((SpellAbility) ability).getSpellAbilityType() != SpellAbilityType.BASE_ALTERNATE) {
                     return spellAbility = (SpellAbility) ability;
@@ -597,12 +596,15 @@ public abstract class CardImpl extends MageObjectImpl implements Card {
 
     @Override
     public void applyEnterWithCounters(Permanent permanent, Ability source, Game game) {
-        Counters countersToAdd = game.getEnterWithCounters(permanent.getId());
+        // counters are always stored by the main card's id, even when a double-faced card
+        // enters as a side object with another id
+        UUID mainCardId = this.getMainCard().getId();
+        Counters countersToAdd = game.getEnterWithCounters(mainCardId);
         if (countersToAdd != null) {
             for (Counter counter : countersToAdd.values()) {
                 permanent.addCounters(counter, source.getControllerId(), source, game);
             }
-            game.setEnterWithCounters(permanent.getId(), null);
+            game.setEnterWithCounters(mainCardId, null);
         }
     }
 
@@ -727,6 +729,11 @@ public abstract class CardImpl extends MageObjectImpl implements Card {
     @Override
     public String getFlipCardName() {
         return flipCardName;
+    }
+
+    @Override
+    public List<CardType> getFlipCardTypes() {
+        return !flipCardTypes.isEmpty() ? flipCardTypes : getCardType();
     }
 
     @Override
@@ -915,8 +922,21 @@ public abstract class CardImpl extends MageObjectImpl implements Card {
     }
 
     @Override
-    public List<UUID> getAttachments() {
-        return attachments;
+    public List<UUID> getAttachments(Game game) {
+        return getAttachments(game.getState());
+    }
+
+    @Override
+    public List<UUID> getAttachments(GameState state) {
+        return state.getCardState(this.objectId).getAttachments();
+    }
+
+    protected void addAttachmentId(UUID permanentId, Game game) {
+        game.getState().getCardState(this.objectId).addAttachment(permanentId);
+    }
+
+    protected void removeAttachmentId(UUID permanentId, Game game) {
+        game.getState().getCardState(this.objectId).removeAttachment(permanentId);
     }
 
     @Override
@@ -962,7 +982,7 @@ public abstract class CardImpl extends MageObjectImpl implements Card {
     @Override
     public boolean addAttachment(UUID permanentId, Ability source, Game game) {
         if (permanentId == null
-                || this.attachments.contains(permanentId)
+                || this.getAttachments(game).contains(permanentId)
                 || permanentId.equals(this.getId())) {
             return false;
         }
@@ -995,7 +1015,7 @@ public abstract class CardImpl extends MageObjectImpl implements Card {
         if (game.replaceEvent(new AttachEvent(objectId, attachment, source))) {
             return false;
         }
-        this.attachments.add(permanentId);
+        this.addAttachmentId(permanentId, game);
         attachment.attachTo(objectId, source, game);
         game.fireEvent(new AttachedEvent(objectId, attachment, source));
         return true;
@@ -1003,13 +1023,13 @@ public abstract class CardImpl extends MageObjectImpl implements Card {
 
     @Override
     public boolean removeAttachment(UUID permanentId, Ability source, Game game) {
-        if (this.attachments.contains(permanentId)) {
+        if (this.getAttachments(game).contains(permanentId)) {
             Permanent attachment = game.getPermanent(permanentId);
             if (attachment != null) {
                 attachment.unattach(game);
             }
             if (!game.replaceEvent(new UnattachEvent(objectId, permanentId, attachment, source))) {
-                this.attachments.remove(permanentId);
+                this.removeAttachmentId(permanentId, game);
                 game.fireEvent(new UnattachedEvent(objectId, permanentId, attachment, source));
                 return true;
             }
